@@ -10,14 +10,17 @@ It is a standalone Kotlin/JVM library (Java 17) with no Android framework depend
 
 ## Project status
 
-**Early foundation — v0.1.0 development.** This repository establishes the provider contract, rights model, bounded file cache, and download pipeline. It is not a universal music catalogue and does not include a source that can lawfully provide every commercial song.
+**v0.1.1 — cache hardening.** The provider contract, rights model, bounded cache, and download pipeline are implemented. The only included provider currently accepts caller-supplied direct HTTPS audio URLs; catalogue search providers have not yet been implemented. This is not a universal music catalogue.
 
 ## Design goals
 
 - Provider adapters are independent and replaceable.
 - Search metadata is separate from resolving an actual audio file.
 - Downloads require explicit rights metadata for downloading, session relay, and temporary caching.
-- Files are written to a partial file, size-checked, hashed, then atomically promoted into cache.
+- Files are written to a partial file, size-checked, SHA-256 verified, then atomically promoted into cache.
+- Cached files are re-hashed before reuse; corrupted files are invalidated.
+- Same-track downloads are deduplicated without blocking downloads of different tracks.
+- Active partial downloads are protected from cache cleanup; abandoned partials are removed after a 24-hour grace period.
 - Cache retention is bounded by age and total size; this is an operational session cache, not an offline music library.
 - No Python runtime, FFmpeg binary, downloader subprocess, or backend service is required by the core library.
 - Sync In It remains responsible for room creation, upload authentication, speaker downloads, and synchronized playback.
@@ -99,7 +102,7 @@ Every resolved item carries explicit permissions:
 - temporaryCacheAllowed
 - cache lifetime and attribution/licence information
 
-The downloader refuses a transfer when any required permission is absent. A provider's search result or a public URL is not, by itself, permission to download or relay audio.
+The downloader refuses a transfer when any required permission is absent. A provider's search result or a public URL is not, by itself, permission to download or relay audio. Permission flags are claims supplied by the adapter/caller; the core cannot independently establish copyright ownership.
 
 Jamendo is **not enabled as a download/cache adapter by default**: its API documentation exposes per-track audiodownload_allowed, and its API terms restrict caching/offline access. Review the provider's current terms and each track licence before implementing any adapter. See [Jamendo's track API](https://developer.jamendo.com/v3.0/tracks), [download endpoint](https://developer.jamendo.com/v3.0/tracks/file), and [API terms](https://devportal.jamendo.com/api_terms_of_use).
 

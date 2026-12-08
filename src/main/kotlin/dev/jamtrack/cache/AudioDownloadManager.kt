@@ -25,7 +25,14 @@ class AudioDownloadManager(
         .followSslRedirects(false)
         .build(),
 ) {
-    private val trackLocks = ConcurrentHashMap<String, Mutex>()
+    private class LockEntry {
+        val mutex = Mutex()
+        var users: Int = 0
+    }
+
+    // Reference-counted keyed locks serialize only requests for the same track.
+    // Entries are removed when the final holder/waiter exits, avoiding an unbounded map.
+    private val trackLocks = ConcurrentHashMap<String, LockEntry>()
 
     init {
         require(maxTrackBytes > 0) { "Maximum track size must be positive." }
@@ -34,8 +41,9 @@ class AudioDownloadManager(
     suspend fun download(resolved: ResolvedAudio): CachedAudio = withContext(Dispatchers.IO) {
         resolved.rights.validateForSessionTransfer()
         val key = "${resolved.track.providerId}:${resolved.track.id}"
-        trackLocks.computeIfAbsent(key) { Mutex() }.withLock {
-            cache.find(resolved)?.let { return@withLock it }
+
+        withTrackLock(key) {
+            cache.find(resolved)?.let { return@withTrackLock it }
 
             require(resolved.urlExpiresAtEpochMs == null || resolved.urlExpiresAtEpochMs > System.currentTimeMillis()) {
                 "The provider's audio URL has expired."
@@ -90,9 +98,29 @@ class AudioDownloadManager(
                     val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
                     cache.store(resolved, partial, totalBytes, sha256, contentType)
                 }
-            } catch (error: Throwable) {
-                partial.delete()
-                throw error
+            } finally {
+                // store() unregisters the partial on success; this handles network,
+                // validation, and coroutine failures without touching other downloads.
+                cache.discardPartialFile(partial)
+            }
+        }
+    }
+
+    private suspend fun <T> withTrackLock(key: String, block: suspend () -> T): T {
+        val entry = trackLocks.compute(key) { _, current ->
+            (current ?: LockEntry()).also { it.users += 1 }
+        }!!
+
+        try {
+            return entry.mutex.withLock { block() }
+        } finally {
+            trackLocks.computeIfPresent(key) { _, current ->
+                if (current !== entry) {
+                    current
+                } else {
+                    entry.users -= 1
+                    if (entry.users == 0) null else entry
+                }
             }
         }
     }
