@@ -104,7 +104,7 @@ class InternetArchiveProvider(
                     .replace(Regex("\\s+"), " ")
                     .trim()
                 val title = if (playableFiles.size == 1) itemTitle else fileTitle.ifBlank { itemTitle }
-                val trackId = "$identifier::\${file.name}"
+                val trackId = "$identifier::${file.name}"
                 val rights = licence.toRights(title, artist, identifier)
                 results += MusicTrack(
                     id = trackId,
@@ -178,7 +178,7 @@ class InternetArchiveProvider(
             .get()
             .build()
         httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("Internet Archive returned HTTP \${response.code}.")
+            if (!response.isSuccessful) throw IOException("Internet Archive returned HTTP ${response.code}.")
             val body = response.body?.string().orEmpty()
             if (body.isBlank()) throw IOException("Internet Archive returned an empty response.")
             return try {
