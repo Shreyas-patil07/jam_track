@@ -27,18 +27,21 @@ class AudioCache(
         if (!audioFile.isFile || !metadataFile.isFile) return null
 
         val properties = Properties()
-        runCatching { FileInputStream(metadataFile).use(properties::load) }
-            .onFailure {
-                audioFile.delete()
-                metadataFile.delete()
-                return null
-            }
+        try {
+            FileInputStream(metadataFile).use { properties.load(it) }
+        } catch (_: Exception) {
+            audioFile.delete()
+            metadataFile.delete()
+            return null
+        }
 
         val expiresAt = properties.getProperty("expiresAtEpochMs")?.toLongOrNull()
         val sha256 = properties.getProperty("sha256")
         val contentType = properties.getProperty("contentType")
+        val fileName = properties.getProperty("fileName")
+        val size = audioFile.length()
         if (expiresAt == null || expiresAt <= now || sha256.isNullOrBlank() ||
-            contentType.isNullOrBlank() || audioFile.length() <= 0
+            contentType.isNullOrBlank() || fileName.isNullOrBlank() || size !in 1..maxBytes
         ) {
             audioFile.delete()
             metadataFile.delete()
@@ -49,7 +52,8 @@ class AudioCache(
         return CachedAudio(
             track = resolved.track,
             file = audioFile,
-            sizeBytes = audioFile.length(),
+            fileName = fileName,
+            sizeBytes = size,
             sha256 = sha256,
             expiresAtEpochMs = expiresAt,
             contentType = contentType,
@@ -81,12 +85,14 @@ class AudioCache(
 
         val target = audioFile(resolved.track)
         val metadata = metadataFile(resolved.track)
+        val safeName = safeFileName(resolved.fileName)
         moveAtomically(partialFile, target)
 
         val properties = Properties().apply {
             setProperty("expiresAtEpochMs", expiresAt.toString())
             setProperty("sha256", sha256)
             setProperty("contentType", contentType)
+            setProperty("fileName", safeName)
         }
         val metadataTemp = File(directory, "${cacheKey(resolved.track)}.meta.part")
         FileOutputStream(metadataTemp).use { output ->
@@ -100,6 +106,7 @@ class AudioCache(
         return CachedAudio(
             track = resolved.track,
             file = target,
+            fileName = safeName,
             sizeBytes = sizeBytes,
             sha256 = sha256,
             expiresAtEpochMs = expiresAt,
@@ -118,7 +125,7 @@ class AudioCache(
             val metadata = File(directory, file.nameWithoutExtension + ".properties")
             val properties = Properties()
             val expiry = runCatching {
-                FileInputStream(metadata).use(properties::load)
+                FileInputStream(metadata).use { properties.load(it) }
                 properties.getProperty("expiresAtEpochMs")?.toLongOrNull()
             }.getOrNull()
             if (!metadata.isFile || expiry == null || expiry <= now) {
@@ -141,7 +148,15 @@ class AudioCache(
         }
 
         directory.listFiles { file -> file.isFile && (file.extension == "part" || file.name.endsWith(".meta.part")) }
-            ?.forEach(File::delete)
+            ?.forEach { it.delete() }
+    }
+
+    private fun safeFileName(name: String): String {
+        val leaf = name.substringAfterLast('/').substringAfterLast('\\')
+        return leaf.replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            .trim('.', ' ')
+            .take(120)
+            .ifBlank { "audio-track.audio" }
     }
 
     private fun ensureDirectory() {

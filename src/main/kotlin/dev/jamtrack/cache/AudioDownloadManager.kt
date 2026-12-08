@@ -33,17 +33,17 @@ class AudioDownloadManager(
 
     suspend fun download(resolved: ResolvedAudio): CachedAudio = withContext(Dispatchers.IO) {
         resolved.rights.validateForSessionTransfer()
-        require(resolved.urlExpiresAtEpochMs == null || resolved.urlExpiresAtEpochMs > System.currentTimeMillis()) {
-            "The provider's audio URL has expired."
-        }
-        val uri = URI(resolved.downloadUrl)
-        require(uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()) {
-            "Only HTTPS audio download URLs are supported."
-        }
-
         val key = "${resolved.track.providerId}:${resolved.track.id}"
         trackLocks.computeIfAbsent(key) { Mutex() }.withLock {
             cache.find(resolved)?.let { return@withLock it }
+
+            require(resolved.urlExpiresAtEpochMs == null || resolved.urlExpiresAtEpochMs > System.currentTimeMillis()) {
+                "The provider's audio URL has expired."
+            }
+            val uri = URI(resolved.downloadUrl)
+            require(uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()) {
+                "Only HTTPS audio download URLs are supported."
+            }
 
             val partial = cache.createPartialFile(resolved.track)
             try {

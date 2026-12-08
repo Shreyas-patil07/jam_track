@@ -48,6 +48,7 @@ data class ResolvedAudio(
 data class CachedAudio(
     val track: MusicTrack,
     val file: File,
+    val fileName: String,
     val sizeBytes: Long,
     val sha256: String,
     val expiresAtEpochMs: Long,
