@@ -21,11 +21,11 @@ repositories {
 }
 
 dependencies {
-    implementation("com.github.Shreyas-patil07:jam_track:0.2.0")
+    implementation("com.github.Shreyas-patil07:jam_track:0ae0fb8dfacc9658bb5eefc0f66cd9f3dc3bacfe")
 }
 ~~~
 
-Pin a release tag or exact commit when consuming the library. The current version is published through JitPack.
+Pin a release tag or exact commit hash when consuming the library. This example pins the exact commit currently integrated by Sync In It.
 
 ## Quick start
 

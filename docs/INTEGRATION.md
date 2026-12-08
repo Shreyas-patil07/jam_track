@@ -4,10 +4,10 @@ Jam Track prepares permitted audio on the Host device and returns a verified loc
 
 ## Gradle
 
-The published single-artifact coordinate is:
+The pinned single-artifact coordinate used by Sync In It is:
 
 ~~~kotlin
-implementation("com.github.Shreyas-patil07:jam_track:0.2.0")
+implementation("com.github.Shreyas-patil07:jam_track:0ae0fb8dfacc9658bb5eefc0f66cd9f3dc3bacfe")
 ~~~
 
 Add \`https://jitpack.io\` to dependency repositories. Pin a release tag or exact commit; never depend on a moving branch in production.
