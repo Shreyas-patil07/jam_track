@@ -1,47 +1,39 @@
-# Provider contract
+# Provider rules
 
-A provider is an adapter for one catalogue or one user-authorized source type. It owns catalogue search and URL resolution; the core library owns validation, downloading, hashing, and temporary cache lifecycle.
+Every provider must implement \`MusicProvider\` and return stable track identifiers. Adapters are responsible for truthful metadata and rights flags. Jam Track checks the declared flags and download constraints; it does not independently establish copyright ownership.
 
-## Implement MusicProvider
+## Internet Archive
 
-Implement these members:
+\`InternetArchiveProvider\` is the first catalogue adapter.
 
-- id: stable lowercase ID, 2-64 characters.
-- search(query, limit): return metadata records whose providerId equals the adapter ID.
-- resolve(track): return a short-lived or stable HTTPS download URL, an accurate filename/content type, and rights metadata.
+- Uses the public Advanced Search API and Item Metadata API.
+- Only searches items whose mediatype is \`audio\`.
+- Only accepts explicit licence URLs for CC0 1.0, CC BY 4.0 and CC BY-SA 4.0.
+- Rejects non-commercial, no-derivatives, unknown and missing licences.
+- Expands source items into original audio files with supported extensions and known sizes.
+- Rejects private files, derived files, unsafe names and files larger than the configured limit.
+- Rechecks the licence and selected file against fresh item metadata during resolution.
+- Uses the canonical \`archive.org/download/{identifier}/{filename}\` URL, not a data-node URL.
 
-Provider adapters should:
+The allowlist is intentionally conservative. Internet Archive metadata is provided by uploaders; the adapter cannot verify that the uploader owned the work or correctly applied the licence. Users must review the item's source page and licence before sharing. Do not treat public availability or an allowlisted metadata string as proof of copyright status.
 
-1. Use official APIs or documented provider interfaces where available.
-2. Never bypass DRM, login walls, paywalls, geographic controls, or rate limits.
-3. Never claim a track is downloadable based only on search visibility.
-4. Check per-track download and redistribution permissions at resolve time.
-5. Return source-page URL, creator attribution, licence name, and licence URL when required.
-6. Set a conservative URL expiry and cache lifetime.
-7. Avoid embedding API secrets in source code or shipping private credentials in an APK.
-8. Surface provider failures; do not silently substitute unrelated recordings.
+API references:
 
-## Rights gate
+- https://archive.org/advancedsearch.php
+- https://archive.org/metadata/{identifier}
+- https://creativecommons.org/share-your-work/cclicenses/
 
-AudioRights has three independent permission flags:
+## Direct URL
 
-- downloadAllowed: the application may download the audio.
-- sessionRelayAllowed: the application may send it to the active listening session for other participants.
-- temporaryCacheAllowed: a bounded temporary copy may be made for the declared operation.
+\`DirectUrlProvider\` accepts a caller-supplied direct HTTPS audio asset. The caller must supply explicit rights that permit download, temporary caching and relay to the listening session. Do not use it to bypass a provider's access controls or download restrictions.
 
-All three must be true before the core downloader will run. maxCacheAgeMillis is capped again by the application's AudioCache policy. Attribution-required tracks must include attributionText.
+## Adding another provider
 
-A Creative Commons licence does not automatically mean every use is allowed. Respect the specific licence conditions, including attribution, non-commercial, no-derivatives, or share-alike requirements.
+Before implementing an adapter:
 
-## Jamendo note
-
-Jamendo's track API provides audiodownload_allowed and an audiodownload URL; apps must check the permission flag for each result. Jamendo's API terms also state that applications must not be specifically designed to cache content or offer offline access, and only permit caching to the extent reasonably necessary for application operation. Therefore this repository does not ship a Jamendo cache-and-session-relay adapter. Do not add one until the intended Sync In It transfer flow has been cleared against current Jamendo terms and the track-specific licence.
-
-References:
-- https://developer.jamendo.com/v3.0/tracks
-- https://developer.jamendo.com/v3.0/tracks/file
-- https://devportal.jamendo.com/api_terms_of_use
-
-## Direct URL provider
-
-DirectUrlProvider accepts a direct HTTPS audio URL and explicit AudioRights supplied by the caller. It does not search a catalogue. The caller is responsible for establishing that the URL is a direct audio asset and that the declared permissions are accurate.
+1. Read the provider's current API documentation and terms.
+2. Confirm that the source permits downloading, temporary caching and retransmission to other devices.
+3. Require item-level evidence of the applicable licence or permission.
+4. Reject unknown, missing, expired or incompatible permissions by default.
+5. Preserve creator attribution and source links where required.
+6. Use HTTPS, bounded responses, stable IDs, and provider-specific tests.
